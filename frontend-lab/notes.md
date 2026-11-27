@@ -32,3 +32,9 @@ Context is the wrong tool for frequently changing or highly localized state, or 
 - **Server state vs client state:** Server state is remote data owned by a backend and must be fetched, cached, and synchronized. Client state is local UI or session data owned by the browser.
 - **Redux Toolkit vs Zustand:** Choose Redux Toolkit when an app needs a predictable, strongly structured state architecture with DevTools, reducers, middleware, and coordinated shared updates.
 - **`staleTime`:** It defines how long a successful query remains fresh, so React Query avoids automatically refetching it during that period even after remounting or navigating.
+
+## Vite, tree-shaking, and caching
+
+- **Why Vite dev starts faster:** Vite serves source modules through native browser ESM and does not build the entire application bundle first. It uses esbuild for dependencies and transforms source files only when requested.
+- **Tree-shaking requirement:** Tree-shaking works best with ESM static imports and exports. The bundler can trace used versus unused exports and remove dead code.
+- **Vendor chunks:** Vendor chunks separate stable third-party libraries from application code, allowing browsers to cache dependencies independently and avoid re-downloading React or other libraries when app chunks change.

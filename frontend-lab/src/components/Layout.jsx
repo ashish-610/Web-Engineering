@@ -15,6 +15,7 @@ export default function Layout() {
           </Link>
           <NavLink
             to="/users"
+            onMouseEnter={() => import('../pages/Users.jsx')}
             className={({ isActive }) =>
               `rounded px-2 py-1 text-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-primary ${
                 isActive ? 'font-semibold text-fg' : ''
