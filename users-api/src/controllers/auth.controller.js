@@ -50,7 +50,10 @@ export class AuthController {
   };
 
   logout = async (req, res) => {
-    await this.auth.logout(req.cookies[REFRESH_COOKIE]);
+    await this.auth.logout({
+      refreshToken: req.cookies[REFRESH_COOKIE],
+      accessToken: bearerToken(req),
+    });
     res.clearCookie(REFRESH_COOKIE, { path: '/api/v1/auth' }).status(204).end();
   };
 
@@ -59,7 +62,12 @@ export class AuthController {
   };
 
   changePassword = async (req, res) => {
-    await this.auth.changePassword(req.user.id, req.body.currentPassword, req.body.newPassword);
+    await this.auth.changePassword(
+      req.user.id,
+      req.body.currentPassword,
+      req.body.newPassword,
+      bearerToken(req),
+    );
     res.clearCookie(REFRESH_COOKIE, { path: '/api/v1/auth' }).status(204).end();
   };
 
@@ -94,6 +102,11 @@ export class AuthController {
     const profile = await this.github.getProfile(githubToken);
     this.#sendSession(res, await this.auth.loginWithGithub(profile));
   };
+}
+
+function bearerToken(req) {
+  const match = req.get('authorization')?.match(/^Bearer\s+(\S+)$/i);
+  return match?.[1];
 }
 
 function parseJson(value) {

@@ -12,6 +12,11 @@ if (jwtSecret.length < 32) {
   throw new Error('JWT_SECRET must be set and at least 32 characters long (see .env.example)');
 }
 
+const redisUrl = process.env.REDIS_URL;
+if (!redisUrl) {
+  throw new Error('REDIS_URL must be set (see .env.example)');
+}
+
 export const config = Object.freeze({
   env: process.env.NODE_ENV ?? 'development',
   isProduction: process.env.NODE_ENV === 'production',
@@ -70,5 +75,5 @@ export const config = Object.freeze({
     callbackUrl: process.env.GITHUB_CALLBACK_URL ?? 'http://localhost:3000/api/v1/auth/github/callback',
   },
   databaseUrl,
-  redisUrl: process.env.REDIS_URL ?? 'redis://127.0.0.1:6379',
+  redisUrl,
 });

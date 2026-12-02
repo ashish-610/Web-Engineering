@@ -2,6 +2,7 @@ import request from 'supertest';
 import { createApp } from '../src/app.js';
 import { createContainer } from '../src/container.js';
 import { InMemoryRepository } from '../src/repositories/in-memory.repository.js';
+import { TestRedis, TestRefreshTokensRepository } from './doubles.js';
 
 // Fast fake password hashing so tests don't spend ~50 ms per scrypt call.
 export const fakeHash = async (plain) => `fake:${plain}`;
@@ -27,6 +28,8 @@ export async function buildTestApp(overrides = {}) {
     hashPassword: fakeHash,
     verifyPassword: fakeVerify,
     usersRepository: new TestUsersRepository(),
+    refreshTokensRepository: new TestRefreshTokensRepository(),
+    redis: new TestRedis(),
     ...overrides,
   });
   const admin = await container.usersService.create(ADMIN, { role: 'admin' });

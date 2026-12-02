@@ -11,8 +11,13 @@ const sha256 = (value) => createHash('sha256').update(value).digest('hex');
  *    rotated on every use and revoked on logout / password change / theft.
  */
 export class TokenService {
-  constructor(refreshTokensRepository, { jwtSecret, accessTokenTtlSeconds, refreshTokenTtlDays, issuer, audience }) {
+  constructor(
+    refreshTokensRepository,
+    redis,
+    { jwtSecret, accessTokenTtlSeconds, refreshTokenTtlDays, issuer, audience },
+  ) {
     this.refreshTokens = refreshTokensRepository;
+    this.redis = redis;
     this.secret = jwtSecret;
     this.accessTokenTtlSeconds = accessTokenTtlSeconds;
     this.refreshTokenTtlMs = refreshTokenTtlDays * 24 * 60 * 60 * 1000;
@@ -24,19 +29,43 @@ export class TokenService {
     return jwt.sign({ role: user.role }, this.secret, {
       ...this.jwtOptions,
       subject: user.id,
+      jwtid: randomUUID(),
       algorithm: 'HS256',
       expiresIn: this.accessTokenTtlSeconds,
     });
   }
 
-  // Returns { id, role } or throws 401. `algorithms` is pinned to stop "alg: none" / algorithm-swap attacks.
+  // Returns { id, role, jti, exp } or throws 401. `algorithms` is pinned to stop algorithm swaps.
   verifyAccessToken(token) {
     try {
       const payload = jwt.verify(token, this.secret, { ...this.jwtOptions, algorithms: ['HS256'] });
-      return { id: payload.sub, role: payload.role };
+      return { id: payload.sub, role: payload.role, jti: payload.jti, exp: payload.exp };
     } catch (err) {
       throw unauthorized(err.name === 'TokenExpiredError' ? 'Access token expired' : 'Invalid access token');
     }
+  }
+
+  async denylistAccessToken(accessToken) {
+    if (!accessToken) return;
+
+    let payload;
+    try {
+      payload = jwt.verify(accessToken, this.secret, {
+        ...this.jwtOptions,
+        algorithms: ['HS256'],
+      });
+    } catch {
+      return;
+    }
+    if (!payload.jti || !payload.exp) return;
+
+    const ttl = Math.max(1, payload.exp - Math.floor(Date.now() / 1000));
+    await this.redis.set(`access:deny:${payload.jti}`, '1', 'EX', ttl);
+  }
+
+  async isAccessTokenDenied(jti) {
+    if (!jti) return false;
+    return (await this.redis.exists(`access:deny:${jti}`)) === 1;
   }
 
   async issueRefreshToken(userId, familyId = randomUUID()) {

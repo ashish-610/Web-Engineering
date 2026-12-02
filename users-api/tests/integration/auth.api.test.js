@@ -110,15 +110,19 @@ describe('Auth API', () => {
   });
 
   describe('POST /logout', () => {
-    it('204, clears the cookie, and the refresh token stops working', async () => {
+    it('clears the cookie and revokes both the refresh and access tokens', async () => {
       const register = await request(app).post(`${AUTH}/register`).send(SITA);
       const cookie = register.headers['set-cookie'][0].split(';')[0];
+      const { accessToken } = register.body.data;
 
-      const res = await request(app).post(`${AUTH}/logout`).set('Cookie', cookie);
+      const res = await request(app).post(`${AUTH}/logout`).set('Cookie', cookie).set(bearer(accessToken));
       expect(res.status).toBe(204);
       expect(res.headers['set-cookie'][0]).toMatch(/refresh_token=;/);
 
       expect((await request(app).post(`${AUTH}/refresh`).set('Cookie', cookie)).status).toBe(401);
+      const denied = await request(app).get(`${AUTH}/me`).set(bearer(accessToken));
+      expect(denied.status).toBe(401);
+      expect(denied.body.detail).toBe('Access token revoked');
     });
   });
 
@@ -131,6 +135,7 @@ describe('Auth API', () => {
         .set(bearer(token))
         .send({ currentPassword: SITA.password, newPassword: 'BrandNew789' });
       expect(res.status).toBe(204);
+      expect((await request(app).get(`${AUTH}/me`).set(bearer(token))).status).toBe(401);
 
       expect((await agent.post(`${AUTH}/refresh`)).status).toBe(401); // old session gone
       expect((await request(app).post(`${AUTH}/login`).send({ email: SITA.email, password: SITA.password })).status).toBe(401);
