@@ -30,7 +30,9 @@ async function shutdown(signal) {
   forceExit.unref();
   try {
     await closed;
-    await container.pool.end();
+    const results = await Promise.allSettled([container.pool.end(), container.redis.quit()]);
+    const errors = results.filter((result) => result.status === 'rejected').map((result) => result.reason);
+    if (errors.length) throw new AggregateError(errors, 'Failed to close database and Redis connections');
     clearTimeout(forceExit);
     process.exit(0);
   } catch (err) {

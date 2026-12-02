@@ -5,6 +5,7 @@ import { UsersController } from './controllers/users.controller.js';
 import { createAuthenticate } from './middleware/authenticate.js';
 import { apiRateLimit, authRateLimit, corsPolicy, securityHeaders, verifyOrigin } from './middleware/security.js';
 import { createImageUpload } from './middleware/upload.js';
+import { createRedis } from './redis.js';
 import { createPool } from '../sql/db/pool.js';
 import { RefreshTokensRepository } from './repositories/refresh-tokens.repository.js';
 import { UsersRepository } from './repositories/users.repository.js';
@@ -26,13 +27,17 @@ function createStorage(uploads) {
 // Composition root. `overrides` lets tests swap pieces (fake hasher, fake GitHub fetch, ...).
 export function createContainer(overrides = {}) {
   const pool = overrides.pool ?? createPool();
+  const redis = overrides.redis ?? createRedis();
   const usersRepository = overrides.usersRepository ?? new UsersRepository(pool);
-  const refreshTokensRepository = overrides.refreshTokensRepository ?? new RefreshTokensRepository();
+  const refreshTokensRepository =
+    overrides.refreshTokensRepository ?? new RefreshTokensRepository(redis);
 
   const usersService =
     overrides.usersService ??
     new UsersService(usersRepository, { hash: overrides.hashPassword, verify: overrides.verifyPassword });
-  const tokenService = new TokenService(refreshTokensRepository, { ...config.auth, ...overrides.auth });
+  const tokenService =
+    overrides.tokenService ??
+    new TokenService(refreshTokensRepository, redis, { ...config.auth, ...overrides.auth });
   const authService = new AuthService(usersService, tokenService);
   const githubClient = new GithubOAuthClient({ ...config.github, ...overrides.github }, { fetch: overrides.fetch });
 
@@ -44,6 +49,7 @@ export function createContainer(overrides = {}) {
 
   return {
     pool,
+    redis,
     usersRepository,
     refreshTokensRepository,
     usersService,
