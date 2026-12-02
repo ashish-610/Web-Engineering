@@ -2,8 +2,10 @@ import { createApp } from './app.js';
 import { config } from './config/env.js';
 import { createContainer } from './container.js';
 import { bootstrapAdmin } from './data/bootstrap-admin.js';
+import { migrate } from '../sql/db/migrate.js';
 
 const container = createContainer();
+await migrate(container.pool);
 await bootstrapAdmin(container.usersService, config.admin);
 const app = createApp(container);
 
@@ -12,11 +14,29 @@ const server = app.listen(config.port, config.host, () => {
   if (!container.githubClient.isConfigured) console.log('ℹ️  GitHub login disabled (GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET not set)');
 });
 
-function shutdown(signal) {
+let shuttingDown = false;
+async function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
   console.log(`${signal} received — shutting down`);
-  server.close(() => process.exit(0));
+  const closed = new Promise((resolve, reject) => {
+    server.close((err) => (err ? reject(err) : resolve()));
+  });
   server.closeIdleConnections();
-  setTimeout(() => process.exit(1), 10_000).unref();
+  const forceExit = setTimeout(() => {
+    console.error('Shutdown timed out');
+    process.exit(1);
+  }, 10_000);
+  forceExit.unref();
+  try {
+    await closed;
+    await container.pool.end();
+    clearTimeout(forceExit);
+    process.exit(0);
+  } catch (err) {
+    console.error('Shutdown failed', err);
+    process.exit(1);
+  }
 }
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);

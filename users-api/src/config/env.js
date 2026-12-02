@@ -1,4 +1,5 @@
 // Central place for configuration. Every other file imports `config` instead of reading process.env.
+import { databaseUrl } from './database.js';
 
 const toInt = (value, fallback) => {
   const n = Number.parseInt(value, 10);
@@ -68,4 +69,6 @@ export const config = Object.freeze({
     clientSecret: process.env.GITHUB_CLIENT_SECRET,
     callbackUrl: process.env.GITHUB_CALLBACK_URL ?? 'http://localhost:3000/api/v1/auth/github/callback',
   },
+  databaseUrl,
+  redisUrl: process.env.REDIS_URL ?? 'redis://127.0.0.1:6379',
 });

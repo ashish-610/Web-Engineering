@@ -5,6 +5,7 @@ import { UsersController } from './controllers/users.controller.js';
 import { createAuthenticate } from './middleware/authenticate.js';
 import { apiRateLimit, authRateLimit, corsPolicy, securityHeaders, verifyOrigin } from './middleware/security.js';
 import { createImageUpload } from './middleware/upload.js';
+import { createPool } from '../sql/db/pool.js';
 import { RefreshTokensRepository } from './repositories/refresh-tokens.repository.js';
 import { UsersRepository } from './repositories/users.repository.js';
 import { AuthService } from './services/auth.service.js';
@@ -24,7 +25,8 @@ function createStorage(uploads) {
 
 // Composition root. `overrides` lets tests swap pieces (fake hasher, fake GitHub fetch, ...).
 export function createContainer(overrides = {}) {
-  const usersRepository = overrides.usersRepository ?? new UsersRepository();
+  const pool = overrides.pool ?? createPool();
+  const usersRepository = overrides.usersRepository ?? new UsersRepository(pool);
   const refreshTokensRepository = overrides.refreshTokensRepository ?? new RefreshTokensRepository();
 
   const usersService =
@@ -41,6 +43,7 @@ export function createContainer(overrides = {}) {
   const security = { ...config.security, ...overrides.security };
 
   return {
+    pool,
     usersRepository,
     refreshTokensRepository,
     usersService,

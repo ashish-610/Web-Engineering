@@ -5,6 +5,11 @@ import { paginate, parsePagination, sortItems } from '../utils/query.js';
 const SORTABLE_FIELDS = ['firstName', 'lastName', 'email', 'createdAt'];
 export const ROLES = ['customer', 'admin'];
 
+function rethrowUnique(err) {
+  if (err?.code === '23505') throw conflict('Email is already registered');
+  throw err;
+}
+
 // Optional fields are stored as null so every user has the same shape.
 const withDefaults = (profile) => ({
   ...profile,
@@ -60,7 +65,12 @@ export class UsersService {
     await this.#assertEmailAvailable(data.email);
     const { password, ...profile } = data;
     const passwordHash = await this.hash(password);
-    const user = await this.users.create({ ...withDefaults(profile), role, passwordHash });
+    let user;
+    try {
+      user = await this.users.create({ ...withDefaults(profile), role, passwordHash });
+    } catch (err) {
+      rethrowUnique(err);
+    }
     return toPublicUser(user);
   }
 
@@ -114,8 +124,6 @@ export class UsersService {
     });
     return toPublicUser(user);
   }
-
- 
 
   async #assertEmailAvailable(email, exceptId) {
     const existing = await this.users.findByEmail(email);
