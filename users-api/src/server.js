@@ -11,7 +11,9 @@ const app = createApp(container);
 
 const server = app.listen(config.port, config.host, () => {
   console.log(`👤 Users API on http://${config.host}:${config.port} (${config.env}, pid ${process.pid})`);
-  if (!container.githubClient.isConfigured) console.log('ℹ️  GitHub login disabled (GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET not set)');
+  if (!container.githubClient.isConfigured) {
+    console.log('ℹ️  GitHub login disabled (GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET not set)');
+  }
 });
 
 let shuttingDown = false;
@@ -30,8 +32,14 @@ async function shutdown(signal) {
   forceExit.unref();
   try {
     await closed;
-    const results = await Promise.allSettled([container.pool.end(), container.redis.quit()]);
-    const errors = results.filter((result) => result.status === 'rejected').map((result) => result.reason);
+    const results = await Promise.allSettled([
+      container.pool.end(),
+      container.prisma?.$disconnect(),
+      container.redis.quit(),
+    ]);
+    const errors = results
+      .filter((result) => result.status === 'rejected')
+      .map((result) => result.reason);
     if (errors.length) throw new AggregateError(errors, 'Failed to close database and Redis connections');
     clearTimeout(forceExit);
     process.exit(0);
@@ -40,5 +48,5 @@ async function shutdown(signal) {
     process.exit(1);
   }
 }
-process.on('SIGTERM', shutdown);
-process.on('SIGINT', shutdown);
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));

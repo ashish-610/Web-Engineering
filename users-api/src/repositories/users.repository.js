@@ -1,98 +1,114 @@
-import { fromUserRow, toUserRow } from '../db/mappers.js';
+import { Prisma } from '@prisma/client';
+import { conflict } from '../utils/http-error.js';
+
+function mapUser(user) {
+  if (!user) return null;
+  return {
+    id: user.id,
+    firstName: user.firstName,
+    lastName: user.lastName,
+    email: user.email,
+    phone: user.phone,
+    dateOfBirth: user.dateOfBirth
+      ? user.dateOfBirth.toISOString().slice(0, 10)
+      : null,
+    address: user.address,
+    role: user.role,
+    passwordHash: user.passwordHash,
+    githubId: user.githubId,
+    createdAt: user.createdAt.toISOString(),
+    updatedAt: user.updatedAt.toISOString(),
+  };
+}
 
 export class UsersRepository {
-  /** @param {import('pg').Pool} pool */
-  constructor(pool) {
-    this.pool = pool;
+  /** @param {import('@prisma/client').PrismaClient} prisma */
+  constructor(prisma) {
+    this.prisma = prisma;
   }
 
   async create(data) {
-    const row = toUserRow(data);
-    const { rows } = await this.pool.query(
-      `INSERT INTO users (
-         first_name, last_name, email, phone, date_of_birth, address,
-         role, password_hash, github_id
-       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
-       RETURNING *`,
-      [
-        row.first_name,
-        row.last_name,
-        row.email,
-        row.phone,
-        row.date_of_birth,
-        row.address,
-        row.role,
-        row.password_hash,
-        row.github_id,
-      ],
-    );
-    return fromUserRow(rows[0]);
+    try {
+      const user = await this.prisma.user.create({
+        data: {
+          firstName: data.firstName,
+          lastName: data.lastName,
+          email: data.email.toLowerCase(),
+          phone: data.phone ?? null,
+          dateOfBirth: data.dateOfBirth ? new Date(data.dateOfBirth) : null,
+          address: data.address ?? null,
+          role: data.role,
+          passwordHash: data.passwordHash ?? null,
+          githubId: data.githubId ?? null,
+        },
+      });
+      return mapUser(user);
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        throw conflict('Email is already registered');
+      }
+      throw err;
+    }
   }
 
   async findById(id) {
-    const { rows } = await this.pool.query('SELECT * FROM users WHERE id = $1', [id]);
-    return fromUserRow(rows[0]);
+    return mapUser(await this.prisma.user.findUnique({ where: { id } }));
   }
 
   async findByEmail(email) {
-    const { rows } = await this.pool.query(
-      'SELECT * FROM users WHERE lower(email) = lower($1)',
-      [email],
+    return mapUser(
+      await this.prisma.user.findUnique({ where: { email: email.toLowerCase() } }),
     );
-    return fromUserRow(rows[0]);
   }
 
   async findByGithubId(githubId) {
-    const { rows } = await this.pool.query(
-      'SELECT * FROM users WHERE github_id = $1',
-      [githubId],
+    return mapUser(
+      await this.prisma.user.findFirst({ where: { githubId } }),
     );
-    return fromUserRow(rows[0]);
   }
 
   async findAll() {
-    const { rows } = await this.pool.query(
-      'SELECT * FROM users ORDER BY last_name ASC, first_name ASC',
-    );
-    return rows.map(fromUserRow);
+    const rows = await this.prisma.user.findMany({
+      orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+    });
+    return rows.map(mapUser);
   }
 
   async update(id, changes) {
-    const current = await this.findById(id);
-    if (!current) return null;
-
-    const next = toUserRow({ ...current, ...changes, id });
-    const { rows } = await this.pool.query(
-      `UPDATE users SET
-         first_name = $2,
-         last_name = $3,
-         email = $4,
-         phone = $5,
-         date_of_birth = $6,
-         address = $7,
-         role = $8,
-         password_hash = $9,
-         github_id = $10,
-         updated_at = now()
-       WHERE id = $1
-       RETURNING *`,
-      [
-        id,
-        next.first_name,
-        next.last_name,
-        next.email,
-        next.phone,
-        next.date_of_birth,
-        next.address,
-        next.role,
-        next.password_hash,
-        next.github_id,
-      ],
-    );
-    return fromUserRow(rows[0]);
+    try {
+      const data = { ...changes };
+      if (data.email) data.email = data.email.toLowerCase();
+      if (data.dateOfBirth !== undefined) {
+        data.dateOfBirth = data.dateOfBirth ? new Date(data.dateOfBirth) : null;
+      }
+      const user = await this.prisma.user.update({ where: { id }, data });
+      return mapUser(user);
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        throw conflict('Email is already registered');
+      }
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2025') {
+        return null;
+      }
+      throw err;
+    }
   }
 
   async delete(id) {
-    await this.pool.query('DELETE FROM users WHERE id = $1', [id]);
+    try {
+      await this.prisma.user.delete({ where: { id } });
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2025') {
+        return;
+      }
+      throw err;
+    }
   }
+  async countByRole() {
+  return this.prisma.$queryRaw`
+    SELECT role, COUNT(*)::int AS count
+    FROM users
+    GROUP BY role
+  `;
+}
 }
